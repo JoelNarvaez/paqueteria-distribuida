@@ -56,13 +56,15 @@ El diagrama no indica dónde corre. En una sola PC sería un punto único de fal
 
 La red de la universidad suele aislar equipos entre sí. Se lleva un router o switch propio a la demo.
 
-## 2026-11-11 — Forma de instalación: VM Ubuntu o Windows nativo 🟡
+## 2026-11-11 — Forma de instalación: VM Ubuntu o Windows nativo ✅ (2026-11-27: VM Ubuntu + Docker)
 
 - *Windows + todo en Docker* — **descartada.** Los contenedores ven una IP interna de Docker, no la IP real de la PC. Para MongoDB y PostgreSQL tiene arreglo, pero Group Replication probablemente valida que la dirección configurada sea local y no arrancaría (sin verificar).
 - *VM Ubuntu Server por PC + Docker* — preferida: red en modo puente, snapshots, máquinas idénticas, scripts en bash. Necesita 12–16 GB de RAM por PC.
 - *Windows + bases nativas* — respaldo si la RAM no alcanza para VMs.
 
 Se decide al conocer la RAM de cada PC.
+
+**2026-11-27:** Joel eligió **VM Ubuntu + Docker** con `network_mode: host`. Así cada contenedor usa la IP real de la VM, lo que resuelve el problema de Group Replication con las IPs internas de Docker.
 
 ## 2026-11-11 — Backend en Node.js 🟡
 
@@ -78,3 +80,33 @@ Es el stack de Joel. Falta confirmarlo con el compañero.
 ## 2026-11-11 — Reparto: Joel (MySQL, PostgreSQL, API) y Mariel (MongoDB, monitoreo, simulador) 🟡
 
 Cada quien es dueño de partes completas de punta a punta; infraestructura, integración, pruebas de fallas y entregable se hacen en conjunto. **Alternativa:** repartir por capas (uno toda la infraestructura, otro todo el código); se descartó porque deja a uno sin dominar las bases para la defensa individual. Detalle en [reparto.md](reparto.md).
+
+## 2026-11-27 — Group Replication administrado como InnoDB Cluster (MySQL Shell) ✅
+
+MySQL Router solo puede autoconfigurarse (*bootstrap*) contra un cluster con metadatos de InnoDB Cluster. Con GR configurado "a mano" habría que darle al Router una lista fija de nodos, y entonces no sabría cuál es el primario. InnoDB Cluster **es** Group Replication (single-primary, 3 nodos), más los metadatos que crea MySQL Shell (`dba.createCluster`), que ya viene en la imagen `mysql:8.4`.
+
+- *GR manual con `group_replication_*` en el .cnf* — descartada: más pasos, más fácil equivocarse y el Router no se autoconfigura.
+- Los nodos 2 y 3 se agregan por **clonación**: copia completa del primario que borra las transacciones locales del nodo nuevo (la causa típica de que un nodo no se pueda unir al grupo).
+
+## 2026-11-27 — Parámetros de MySQL en el `command` del compose, no en un .cnf ✅
+
+MySQL ignora un .cnf con permisos 777, y así quedan los archivos montados desde Windows o desde carpetas compartidas de VirtualBox. Se detectó en la simulación local.
+
+## 2026-11-27 — Failover de PostgreSQL manual por script + protección en la API ✅
+
+- *Patroni / repmgr (automático)* — descartado por ahora: agrega etcd o un servicio extra en cada PC, demasiada configuración para 2 nodos.
+- **Elegido:** `scripts/postgres/promover-standby.sh` (`pg_promote`) y `reintegrar-como-standby.sh` (vuelve a clonar el primario viejo). La API revisa todos los nodos y usa el primario con el **timeline más alto**. Así, si el primario viejo se enciende antes de reintegrarlo (dos primarios), la API sigue escribiendo en el correcto.
+
+## 2026-11-27 — Pago + factura: compensación (saga) con factura idempotente ✅
+
+Pago en Postgres → factura en MySQL con 3 intentos (esperas de 1 s y 2 s) → si falla, el pago queda `revertido` y el envío vuelve a `creado`. `facturas.envio_id` es UNIQUE, así que un reintento nunca duplica la factura. Un índice parcial en `pagos` impide dos pagos `aprobado` del mismo envío.
+
+- *Two-phase commit (XA)* — descartado: MySQL y PostgreSQL no comparten coordinador de transacciones, y una PC caída dejaría transacciones colgadas.
+
+## 2026-11-27 — Escrituras en MongoDB después de confirmar la parte SQL ✅
+
+Si Mongo falla, la operación no se revierte (los eventos son informativos): se reporta en `advertencias` y queda en la bitácora. Revertir un envío ya creado porque falló un evento de rastreo sería peor para el negocio.
+
+## 2026-11-27 — Región de un envío = región de la dirección de origen ✅
+
+La sucursal que recolecta y opera el envío es la de la región de origen. Los estados de cada región están en [modelo-datos.md](modelo-datos.md#regiones).

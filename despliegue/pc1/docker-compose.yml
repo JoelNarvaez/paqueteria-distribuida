@@ -1,0 +1,55 @@
+# PC1 — MySQL (primario inicial del cluster) + MySQL Router + API principal.
+# (MongoDB y exporters los agrega Mariel en este mismo archivo.)
+#
+# Todos los servicios usan network_mode: host -> escuchan directo en la IP de la VM.
+# Así cada nodo de Group Replication anuncia su IP real de la LAN y no una IP
+# interna de Docker (el problema por el que se descartó "Windows + todo en Docker").
+#
+# Uso (desde la raíz del repo):
+#   docker compose --env-file .env -f despliegue/pc1/docker-compose.yml up -d mysql
+#   bash scripts/mysql/crear-cluster.sh              # una vez, con mysql arriba en las 3 PCs
+#   docker compose --env-file .env -f despliegue/pc1/docker-compose.yml up -d
+
+name: paqueteria
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    # Requisitos de Group Replication. Van como parámetros y no en un .cnf porque
+    # MySQL ignora un .cnf con permisos 777 (pasa en carpetas compartidas o montadas desde Windows).
+    command:
+      - --server-id=1                  # distinto en cada nodo
+      - --report-host=${PC1_IP}        # IP que anuncia a los otros nodos
+      - --gtid-mode=ON                  # GR identifica cada transacción por su GTID
+      - --enforce-gtid-consistency=ON
+      - --disabled-storage-engines=MyISAM,BLACKHOLE,FEDERATED,ARCHIVE,MEMORY  # GR solo replica InnoDB
+    volumes:
+      - mysql:/var/lib/mysql
+
+  # Escucha en 6446 (escritura -> primario) y 6447 (lectura -> secundarios).
+  # Se configura solo (bootstrap) leyendo los metadatos del cluster.
+  mysql-router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    container_name: mysql-router
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: ${PC1_IP}
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+
+  api:
+    build: ../../api
+    container_name: api
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    depends_on: [mysql-router]
+
+volumes:
+  mysql:

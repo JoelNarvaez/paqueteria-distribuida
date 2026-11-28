@@ -1,0 +1,21 @@
+{
+  "name": "api-paqueteria",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API que coordina MySQL, PostgreSQL y MongoDB en el proceso de negocio de la paquetería",
+  "type": "module",
+  "main": "src/servidor.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env src/servidor.js",
+    "dev": "node --watch --env-file=../.env --env-file=../despliegue/local/local.env src/servidor.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mongodb": "^7.9.1",
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1"
+  }
+}

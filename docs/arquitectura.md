@@ -2,7 +2,7 @@
 
 Base: el diagrama de referencia del profesor (3 servidores, cada motor con su fragmentación y replicación, monitoreo centralizado), con dos mejoras justificadas abajo.
 
-> Estado: **propuesta**. La forma de instalar (VM o Windows nativo) depende de la RAM de cada PC — ver [pendientes.md](pendientes.md).
+> Estado: instalación decidida (**VM Ubuntu + Docker** en cada PC, `network_mode: host`). Detalle de cada servicio en [instalacion/](instalacion/).
 
 ## Distribución de servicios
 
@@ -29,7 +29,7 @@ Base: el diagrama de referencia del profesor (3 servidores, cada motor con su fr
 | Servicio | Puerto |
 |---|---|
 | MySQL | 3306 |
-| Group Replication (comunicación interna) | 33061 |
+| Group Replication (comunicación interna) | 3306 (stack `MYSQL`, el default de 8.4; no se usa el 33061) |
 | MySQL Router (escritura / lectura) | 6446 / 6447 |
 | PostgreSQL | 5432 |
 | mongos | 27017 |
@@ -54,7 +54,7 @@ Base: el diagrama de referencia del profesor (3 servidores, cada motor con su fr
 
 | Opción | Requisito | Valoración |
 |---|---|---|
-| **VM Ubuntu Server en cada PC + Docker** | 12–16 GB de RAM por PC, cable al router | Preferida si alcanza la RAM |
+| **VM Ubuntu Server en cada PC + Docker** | 12–16 GB de RAM por PC, cable al router | ✅ **Elegida** |
 | Windows + bases nativas (monitoreo y API en Docker) | 8 GB de RAM por PC | Buena si alguna PC tiene poca RAM |
 | Windows + todo en Docker | — | Descartada (ver decisiones) |
 

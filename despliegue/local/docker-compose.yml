@@ -1,0 +1,56 @@
+# Entorno de DESARROLLO en una sola PC (Windows con Docker Desktop).
+# Un nodo de cada motor, sin replicación: sirve para programar y probar la API
+# y el generador. NO es el despliegue de la demo (ese está en despliegue/pc1-3).
+#
+# Uso (desde esta carpeta):
+#   docker compose --env-file ../../.env up -d
+#   docker compose --env-file ../../.env down -v     # borra todo y empieza de cero
+#
+# Puertos en el host (distintos a los de producción para no chocar con
+# instalaciones locales de MySQL/Postgres/Mongo): ver local.env.
+
+name: paqueteria-local
+
+services:
+  mysql:
+    image: mysql:8.4
+    env_file: ../../.env
+    environment:
+      MYSQL_USER: ${MYSQL_APP_USER}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD}
+    ports: ["3310:3306"]
+    volumes:
+      - mysql:/var/lib/mysql
+      - ../../bd/mysql/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
+
+  postgres:
+    image: postgres:17
+    env_file: ../../.env
+    ports: ["5433:5432"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ../../config/postgres/initdb/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+      - ../../bd/postgres/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 30
+
+  # MongoDB de Mariel, aquí solo como nodo suelto para que la API tenga dónde escribir.
+  mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+    ports: ["27018:27017"]
+    volumes:
+      - mongo:/data/db
+
+volumes:
+  mysql:
+  postgres:
+  mongo:

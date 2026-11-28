@@ -14,16 +14,16 @@ Entregable: equipos, direcciones, puertos y versiones. Se llena con los datos re
 
 | Servicio | Equipo | Puerto | Versión | Rol |
 |---|---|---|---|---|
-| MySQL | PC1 | 3306 | [completar] | Primario (Group Replication) |
-| MySQL | PC2 | 3306 | [completar] | Miembro |
-| MySQL | PC3 | 3306 | [completar] | Miembro |
-| MySQL Router | PC1, PC2 | 6446 / 6447 | [completar] | Enrutamiento a primario / lectura |
-| PostgreSQL | PC2 | 5432 | [completar] | Primario |
-| PostgreSQL | PC3 | 5432 | [completar] | Standby |
+| MySQL | PC1 | 3306 | 8.4 LTS | Primario (Group Replication) |
+| MySQL | PC2 | 3306 | 8.4 LTS | Miembro |
+| MySQL | PC3 | 3306 | 8.4 LTS | Miembro |
+| MySQL Router | PC1, PC2 | 6446 / 6447 | 8.4 | Enrutamiento a primario / lectura |
+| PostgreSQL | PC2 | 5432 | 17 | Primario |
+| PostgreSQL | PC3 | 5432 | 17 | Standby |
 | Mongo shard | PC1, PC2, PC3 | 27018 | [completar] | Replica set del shard |
 | Mongo config | PC1, PC2, PC3 | 27019 | [completar] | Replica set de configuración |
 | mongos | PC1, PC2 | 27017 | [completar] | Router |
-| API | PC1, PC2 | 8080 | [completar] | Principal / respaldo |
+| API | PC1, PC2 | 8080 | Node.js 22 | Principal / respaldo |
 | Prometheus | PC3 | 9090 | [completar] | Recolección de métricas |
 | Grafana | PC3 | 3000 | [completar] | Dashboards |
 | Exporters | PC1, PC2, PC3 | 9100–9216 | [completar] | Métricas de equipo y motores |

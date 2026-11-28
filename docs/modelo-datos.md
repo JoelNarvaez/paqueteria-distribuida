@@ -47,9 +47,20 @@ Así las consultas frecuentes leen filas más pequeñas y los datos fiscales que
 - `envios_centro`
 - `envios_sur`
 
-Criterio: cada centro regional opera y consulta casi exclusivamente sus propios envíos.
+Criterio: cada centro regional opera y consulta casi exclusivamente sus propios envíos. La región de un envío es la de su **dirección de origen** (la de la sucursal que lo recolecta).
 
 **Detalle técnico:** en una tabla particionada la llave primaria debe incluir la columna de partición, así que la PK de `envios` será `(envio_id, region)` y las tablas que la referencian necesitan también `region`.
+
+### Regiones
+
+| Región | Estados |
+|---|---|
+| `norte` | Baja California, Baja California Sur, Sonora, Chihuahua, Coahuila, Nuevo León, Tamaulipas, Sinaloa, Durango |
+| `bajio` | Aguascalientes, Guanajuato, Querétaro, Jalisco, San Luis Potosí, Zacatecas, Michoacán, Nayarit, Colima |
+| `centro` | Ciudad de México, Estado de México, Hidalgo, Morelos, Puebla, Tlaxcala |
+| `sur` | Guerrero, Oaxaca, Chiapas, Veracruz, Tabasco, Campeche, Yucatán, Quintana Roo |
+
+La lista vive en `bd/generador/regiones.js`. La API no la necesita: cada dirección de MySQL ya guarda su `region`.
 
 ## MongoDB — eventos y datos de estructura variable
 

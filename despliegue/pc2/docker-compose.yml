@@ -1,0 +1,72 @@
+# PC2 — MySQL (miembro) + PostgreSQL (primario) + MySQL Router + API de respaldo.
+# (MongoDB y exporters los agrega Mariel en este mismo archivo.)
+# network_mode: host en todo: ver la explicación en despliegue/pc1/docker-compose.yml.
+#
+# Uso (desde la raíz del repo):
+#   docker compose --env-file .env -f despliegue/pc2/docker-compose.yml up -d mysql postgres
+#   ...esperar a que PC1 arme el cluster (scripts/mysql/crear-cluster.sh)...
+#   docker compose --env-file .env -f despliegue/pc2/docker-compose.yml up -d
+
+name: paqueteria
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    # Requisitos de Group Replication. Van como parámetros y no en un .cnf porque
+    # MySQL ignora un .cnf con permisos 777 (pasa en carpetas compartidas o montadas desde Windows).
+    command:
+      - --server-id=2                  # distinto en cada nodo
+      - --report-host=${PC2_IP}        # IP que anuncia a los otros nodos
+      - --gtid-mode=ON                  # GR identifica cada transacción por su GTID
+      - --enforce-gtid-consistency=ON
+      - --disabled-storage-engines=MyISAM,BLACKHOLE,FEDERATED,ARCHIVE,MEMORY  # GR solo replica InnoDB
+    volumes:
+      - mysql:/var/lib/mysql
+
+  # Primario de Streaming Replication. La primera vez crea roles y esquema (initdb).
+  # PG_ROL solo importa con el volumen vacío: ver config/postgres/entrypoint.sh.
+  postgres:
+    image: postgres:17
+    container_name: postgres
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    environment:
+      PG_ROL: ${PG_ROL:-primario}
+      PG_PRIMARIO_HOST: ${PG_PRIMARIO_HOST:-}
+      PG_SLOT: ${PG_SLOT:-}
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    # Límite de WAL que se guarda para un standby caído, para no llenar el disco.
+    command: ["postgres", "-c", "max_slot_wal_keep_size=4GB"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ../../config/postgres/entrypoint.sh:/config/entrypoint.sh:ro
+      - ../../config/postgres/initdb/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+      - ../../bd/postgres/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+
+  mysql-router:
+    image: container-registry.oracle.com/mysql/community-router:8.4
+    container_name: mysql-router
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: ${PC2_IP}
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+
+  api:
+    build: ../../api
+    container_name: api
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    depends_on: [mysql-router]
+
+volumes:
+  mysql:
+  postgres:

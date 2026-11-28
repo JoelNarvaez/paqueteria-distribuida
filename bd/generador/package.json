@@ -1,0 +1,19 @@
+{
+  "name": "generador-paqueteria",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Genera los datos de prueba de MySQL y PostgreSQL",
+  "type": "module",
+  "scripts": {
+    "generar": "node --env-file=../../.env generar.js",
+    "generar:local": "node --env-file=../../.env --env-file=../../despliegue/local/local.env generar.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1"
+  }
+}

@@ -1,0 +1,50 @@
+# PC3 — MySQL (miembro) + PostgreSQL (standby).
+# (MongoDB, Prometheus, Grafana y exporters los agrega Mariel en este mismo archivo.)
+# network_mode: host en todo: ver la explicación en despliegue/pc1/docker-compose.yml.
+#
+# Uso (desde la raíz del repo), con PostgreSQL de PC2 ya arriba:
+#   docker compose --env-file .env -f despliegue/pc3/docker-compose.yml up -d
+
+name: paqueteria
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    # Requisitos de Group Replication. Van como parámetros y no en un .cnf porque
+    # MySQL ignora un .cnf con permisos 777 (pasa en carpetas compartidas o montadas desde Windows).
+    command:
+      - --server-id=3                  # distinto en cada nodo
+      - --report-host=${PC3_IP}        # IP que anuncia a los otros nodos
+      - --gtid-mode=ON                  # GR identifica cada transacción por su GTID
+      - --enforce-gtid-consistency=ON
+      - --disabled-storage-engines=MyISAM,BLACKHOLE,FEDERATED,ARCHIVE,MEMORY  # GR solo replica InnoDB
+    volumes:
+      - mysql:/var/lib/mysql
+
+  # Standby: la primera vez clona los datos de PC2 con pg_basebackup y queda
+  # recibiendo el WAL por streaming. Es de solo lectura hasta que se promueva.
+  postgres:
+    image: postgres:17
+    container_name: postgres
+    network_mode: host
+    restart: unless-stopped
+    env_file: ../../.env
+    environment:
+      PG_ROL: ${PG_ROL:-standby}
+      PG_PRIMARIO_HOST: ${PG_PRIMARIO_HOST:-${PC2_IP}}
+      PG_SLOT: ${PG_SLOT:-standby_pc3}
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command: ["postgres", "-c", "max_slot_wal_keep_size=4GB"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ../../config/postgres/entrypoint.sh:/config/entrypoint.sh:ro
+      - ../../config/postgres/initdb/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+      - ../../bd/postgres/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+
+volumes:
+  mysql:
+  postgres:
