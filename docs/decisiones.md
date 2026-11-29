@@ -110,3 +110,56 @@ Si Mongo falla, la operación no se revierte (los eventos son informativos): se 
 ## 2026-11-27 — Región de un envío = región de la dirección de origen ✅
 
 La sucursal que recolecta y opera el envío es la de la región de origen. Los estados de cada región están en [modelo-datos.md](modelo-datos.md#regiones).
+
+## 2026-11-28 — MongoDB 8.0 con autenticación por keyfile y tres usuarios ✅
+
+El keyfile da la autenticación **interna** entre miembros (es lo que exige un replica set con seguridad activada) y, al activarlo, también obliga a que los clientes se autentiquen. Tres usuarios con lo mínimo necesario: `root` para administrar, `MONGO_APP_USER` con `readWrite` solo en `paqueteria` para la API y `MONGO_EXPORTER_USER` con `clusterMonitor` para el exporter.
+
+- *Sin autenticación (`--noauth`)* — descartada: el rubro del proyecto pide seguridad y cualquiera en la red podría borrar las colecciones.
+- *Certificados x.509 entre miembros* — más sólido, pero hay que generar y renovar certificados en 3 PCs; el keyfile es lo que recomienda MongoDB para un cluster interno y se comparte igual que el `.env`.
+- El primer usuario se crea con la **excepción de localhost** (con autenticación activa y sin usuarios, MongoDB permite crear uno desde la misma máquina), así no hay un momento en el que el cluster esté abierto.
+
+**Consecuencia en la API:** `api/src/config.js` ahora usa `MONGO_APP_USER` si está definido y, si no, cae al administrador (para el entorno local de un solo nodo).
+
+## 2026-11-28 — Validadores de las colecciones en modo aviso, no de rechazo ✅
+
+Las 5 colecciones tienen `$jsonSchema` con sus campos obligatorios, pero con `validationAction: 'warn'`: un documento con otra forma se **acepta** y Mongo deja una advertencia en su log.
+
+- *`validationAction: 'error'` (rechazar)* — descartada **para la demo**: si la API cambia un campo, Mongo rechazaría la escritura y tumbaría una operación del negocio frente al profesor. Con "warn" se tiene el beneficio de documentar la forma esperada sin ese riesgo.
+- *Sin validadores* — se pierde la oportunidad de dejar el contrato escrito en la base misma.
+
+## 2026-11-28 — Los objetivos de Prometheus se generan desde el `.env` ✅
+
+`prometheus.yml` no lleva IPs: usa `file_sd_configs` y lee `config/monitoreo/objetivos/*.json`, que genera `scripts/monitoreo/generar-objetivos.sh` a partir del `.env`.
+
+- *IPs escritas en `prometheus.yml`* — descartada: serían un cuarto lugar donde viven las direcciones (ya están en `.env`) y cada cambio obliga a editar YAML a mano.
+- Ventaja extra: Prometheus **recarga solo** los archivos de objetivos, sin reiniciarse, así que mover un servicio de PC no interrumpe la recolección.
+
+## 2026-11-28 — Un exporter de MongoDB por proceso ✅
+
+Tres exporters por PC: nodo del shard (9216), config server (9217) y mongos (9218, solo donde hay mongos).
+
+- *Un solo exporter apuntando a mongos* — descartada: mongos no reporta el estado del replica set ni el retraso de los miembros, que es justo lo que hay que mostrar en las pruebas de fallas.
+- *Un exporter central en PC3 consultando las 3 PCs* — descartada: si cae PC3 se pierde todo, y si cae la PC monitoreada no se distingue "el nodo está caído" de "no hay ruta hasta él". Con un exporter local, Prometheus ve `up == 0` del objetivo exacto.
+
+## 2026-11-28 — La API publica sus propias métricas en `/metricas` ✅
+
+Los exporters miden las bases y el equipo, pero "transacciones por segundo" y "latencia" del proceso de negocio solo las conoce la API. Se agregó `api/src/metricas.js` (`@prometheus-io/client`) y una línea en el middleware que ya escribía la bitácora.
+
+- *Calcular las métricas desde `bitacora_api` en Mongo* — descartada: habría que consultar Mongo cada 15 s con agregaciones, y si Mongo se cae (una de las pruebas de fallas) se pierde justo la medición de que el sistema está sufriendo.
+- *Un exporter de "caja negra" que mida solo el tiempo de respuesta de `/salud`* — descartada: no distingue por operación ni por código HTTP.
+- La etiqueta `servicio` usa el patrón de la ruta (`POST /api/envios/:id/pago`), nunca el id real, para no crear una serie por envío.
+
+## 2026-11-28 — Simulador propio en Node en vez de k6 o JMeter ✅
+
+- *k6* — bueno para carga, pero el escenario necesita **estado** (crear un envío, pagarlo, rastrearlo, repartirlo y entregarlo encadenando ids). En k6 eso se escribe en su propio dialecto de JS y agrega una herramienta más que instalar en la demo.
+- *JMeter* — pensado para configurarse con interfaz gráfica; los planes `.jmx` son incómodos de versionar y revisar en un Pull Request.
+- **Elegido:** Node 22 con el `fetch` que ya trae (cero dependencias para las peticiones). Mismo lenguaje que la API, los escenarios se leen como el proceso de negocio, mide sus propios percentiles y guarda un reporte JSON para el entregable. Lee una sola vez el catálogo de MySQL (clientes, direcciones y sucursales que existen) y de ahí en adelante **todo pasa por la API**.
+
+## 2026-11-28 — Los documentos de prueba de Mongo se derivan de los envíos de PostgreSQL ✅
+
+`bd/generador/mongo.js` lee los envíos ya creados en PostgreSQL y los catálogos de MySQL, y arma la cadena de eventos según el estado de cada envío (un envío entregado pasó por recolectado → en_bodega → en_transito → en_reparto → entregado).
+
+- *Generar documentos con `envio_id` al azar* — descartada: quedarían eventos de envíos que no existen y la consulta `GET /api/envios/:id` mostraría historiales incoherentes justo en la demo.
+- La bitácora solo cubre los **últimos 30 días** e incluye errores a propósito (503, 409, 422): es la evidencia que se revisa en las pruebas de fallas.
+

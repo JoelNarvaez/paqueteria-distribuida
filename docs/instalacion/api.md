@@ -28,6 +28,7 @@ bd/generador/        Genera ~70k registros en MySQL y ~87k en Postgres
 | 6 | `POST /api/envios/:id/entrega` | Postgres → Mongo |
 | — | `GET /api/envios/:id` | Los tres (vista completa del envío) |
 | — | `GET /salud` | Los tres: a qué nodo está conectada la API |
+| — | `GET /metricas` | Ninguno: métricas de la propia API para Prometheus ([monitoreo.md](monitoreo.md#métricas-de-la-api)) |
 
 Ejemplo de cuerpo para los pasos 1 y 2:
 
@@ -67,6 +68,9 @@ Las escrituras en MongoDB van **después** de confirmar la parte SQL. Si Mongo f
 | `bitacora_api` | `fecha, instancia, servicio, codigo, resultado (ok/error), duracion_ms, error` |
 
 Para que los documentos históricos de Mongo sean coherentes, el generador de Mariel debe leer los envíos de Postgres (`envio_id`, `guia`, `estado`, `fecha_creacion`) y crear sus eventos a partir de ellos.
+**Hecho:** `bd/generador/mongo.js` (`npm run generar:mongo`), ver [mongodb.md](mongodb.md).
+
+La API se conecta a Mongo con `MONGO_APP_USER` (`readWrite` solo en `paqueteria`) y, si esa variable no está definida, con el administrador. El usuario lo crea `scripts/mongo/iniciar-cluster.sh`.
 
 ## Datos de prueba
 

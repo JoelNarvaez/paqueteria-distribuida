@@ -82,3 +82,4 @@ Cada tipo de evento trae campos distintos (un escaneo en bodega no se parece a u
 - Colección shardeada: `eventos_rastreo`.
 - Shard key: `envio_id` **hasheado** — reparte los eventos de forma pareja y el historial de un envío se consulta de un solo shard.
 - `bitacora_api` sirve como evidencia en las pruebas de fallas: registra qué falló y cuándo se recuperó.
+- Índices, validadores (`$jsonSchema` en modo aviso) y el detalle de por qué la shard key va hasheada: [instalacion/mongodb.md](instalacion/mongodb.md#colecciones). Los crea `bd/mongo/01-colecciones.js`.
