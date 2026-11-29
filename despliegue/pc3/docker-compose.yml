@@ -1,5 +1,4 @@
 # PC3 — MySQL (miembro) + PostgreSQL (standby).
-# (MongoDB, Prometheus, Grafana y exporters los agrega Mariel en este mismo archivo.)
 # network_mode: host en todo: ver la explicación en despliegue/pc1/docker-compose.yml.
 #
 # Uso (desde la raíz del repo), con PostgreSQL de PC2 ya arriba:
@@ -45,6 +44,165 @@ services:
       - ../../config/postgres/initdb/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
       - ../../bd/postgres/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
 
+  # ---------------------------------------------------------------------------
+  # MongoDB (Mariel) — sharded cluster: config servers + shard + mongos
+  # ---------------------------------------------------------------------------
+  # Los tres procesos de Mongo usan network_mode: host por la misma razón que
+  # MySQL: cada miembro de un replica set anuncia a los demás la dirección con
+  # la que se registró, y tiene que ser la IP real de la VM.
+  # El keyfile da la autenticación interna entre miembros; el entrypoint lo copia
+  # con los permisos que mongod exige (ver config/mongo/entrypoint.sh).
+
+  # Replica set de CONFIGURACIÓN: guarda el catálogo del cluster (qué shard tiene
+  # cada chunk, usuarios, colecciones shardeadas). Los 3 nodos son miembros.
+  mongo-config:
+    image: mongo:8.0
+    container_name: mongo-config
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command:
+      - mongod
+      - --configsvr
+      - --replSet=cfg_paqueteria
+      - --port=27019
+      - --bind_ip_all
+      - --keyFile=/run/mongo/keyfile
+    volumes:
+      - mongo-config:/data/db
+      - ../../config/mongo:/config:ro
+      - ../../bd/mongo:/bd:ro          # script de colecciones, lo usa iniciar-cluster.sh
+
+  # Replica set del SHARD: aquí viven los datos (las 5 colecciones).
+  # 3 miembros = si cae uno, los otros dos tienen mayoría y eligen primario solos.
+  mongo-shard:
+    image: mongo:8.0
+    container_name: mongo-shard
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command:
+      - mongod
+      - --shardsvr
+      - --replSet=shard_paqueteria
+      - --port=27018
+      - --bind_ip_all
+      - --keyFile=/run/mongo/keyfile
+    volumes:
+      - mongo-shard:/data/db
+      - ../../config/mongo:/config:ro
+
+  # ---------------------------------------------------------------------------
+  # Exporters de métricas (Mariel) — los lee el Prometheus de PC3
+  # ---------------------------------------------------------------------------
+  # CPU, RAM, disco y red de la VM.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.12.1
+    container_name: node-exporter
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+  # Métricas de MySQL, incluido el estado de Group Replication.
+  # Desde 0.15 el exporter ya no acepta DATA_SOURCE_NAME: usuario por bandera y
+  # contraseña en MYSQLD_EXPORTER_PASSWORD.
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.20.0
+    container_name: mysqld-exporter
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD}
+    command:
+      - --mysqld.address=127.0.0.1:3306
+      - --mysqld.username=${MYSQL_EXPORTER_USER}
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.info_schema.innodb_metrics
+      - --collect.perf_schema.replication_group_members
+      - --collect.perf_schema.replication_group_member_stats
+    depends_on: [mysql]
+
+  # Métricas de PostgreSQL, incluido el retraso de la réplica.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    container_name: postgres-exporter
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: 127.0.0.1:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_EXPORTER_USER}
+      DATA_SOURCE_PASS: ${POSTGRES_EXPORTER_PASSWORD}
+    depends_on: [postgres]
+
+  # Métricas de MongoDB. Un exporter por proceso, cada uno en su puerto:
+  # 9216 el nodo del shard, 9217 el config server, 9218 mongos.
+  mongodb-exporter-shard:
+    image: percona/mongodb_exporter:0.49
+    container_name: mongodb-exporter-shard
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://${MONGO_EXPORTER_USER}:${MONGO_EXPORTER_PASSWORD}@127.0.0.1:27018/?authSource=admin&directConnection=true
+    command: ["--collect-all", "--compatible-mode", "--web.listen-address=:9216"]
+    depends_on: [mongo-shard]
+
+  mongodb-exporter-config:
+    image: percona/mongodb_exporter:0.49
+    container_name: mongodb-exporter-config
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://${MONGO_EXPORTER_USER}:${MONGO_EXPORTER_PASSWORD}@127.0.0.1:27019/?authSource=admin&directConnection=true
+    command: ["--collect-all", "--compatible-mode", "--web.listen-address=:9217"]
+    depends_on: [mongo-config]
+
+  # ---------------------------------------------------------------------------
+  # Monitoreo centralizado (Mariel) — solo en PC3
+  # ---------------------------------------------------------------------------
+  # Vive en PC3 porque ahí solo hay réplicas: en las pruebas de fallas se tumban
+  # los primarios (PC1 o PC2) y Grafana tiene que seguir vivo para mostrarlo.
+  prometheus:
+    image: prom/prometheus:v3.13.3
+    container_name: prometheus
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-lifecycle          # permite recargar la configuración sin reiniciar
+    volumes:
+      - ../../config/monitoreo/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../config/monitoreo/reglas-alertas.yml:/etc/prometheus/reglas-alertas.yml:ro
+      # Listas de objetivos generadas desde el .env (scripts/monitoreo/generar-objetivos.sh)
+      - ../../config/monitoreo/objetivos:/etc/prometheus/objetivos:ro
+      - prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    container_name: grafana
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      # El datasource y los tableros se cargan solos (provisioning): si se borra
+      # el volumen de Grafana, al levantarla vuelven a aparecer.
+      - ../../config/monitoreo/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../config/monitoreo/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    depends_on: [prometheus]
+
 volumes:
   mysql:
   postgres:
+  mongo-config:
+  mongo-shard:
+  prometheus:
+  grafana:

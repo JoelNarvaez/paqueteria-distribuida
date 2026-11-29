@@ -40,15 +40,24 @@ services:
       interval: 5s
       retries: 30
 
-  # MongoDB de Mariel, aquí solo como nodo suelto para que la API tenga dónde escribir.
+  # MongoDB como nodo suelto, para que la API tenga dónde escribir mientras se
+  # programa. No tiene replica set ni sharding: para probar eso completo está
+  # despliegue/local/mongo-cluster/ (3 config servers + 3 nodos de shard + mongos).
   mongo:
-    image: mongo:8
+    image: mongo:8.0
+    env_file: ../../.env
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
     ports: ["27018:27017"]
     volumes:
       - mongo:/data/db
+      # Crea el usuario de la app (el mismo que usa la API en el cluster real).
+      - ../../config/mongo/initdb-usuario-app.js:/docker-entrypoint-initdb.d/00-usuario-app.js:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' || exit 1"]
+      interval: 5s
+      retries: 30
 
 volumes:
   mysql:

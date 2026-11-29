@@ -1,0 +1,90 @@
+# Cluster shardeado de MongoDB COMPLETO en una sola PC (Docker Desktop o Linux).
+# Sirve para probar scripts/mongo/iniciar-cluster.sh, el generador de documentos,
+# el sharding y el simulador sin tener las 3 PCs. NO es el despliegue de la demo.
+#
+# A diferencia de pc1-pc3 aquí NO se usa network_mode: host (en Docker Desktop no
+# existe): los miembros se identifican por el nombre del contenedor dentro de la
+# red de Docker, y al host solo se publica el puerto de mongos (27017).
+#
+# Uso (desde esta carpeta):
+#   bash ../../../scripts/mongo/generar-keyfile.sh         # una vez
+#   docker compose --env-file ../../../.env up -d
+#   ENV_FILE=../../../.env \
+#     CONTENEDOR_CONFIG=cfg1 CONTENEDOR_SHARD=shard1 \
+#     MONGO_CONFIG_HOSTS=cfg1:27019,cfg2:27019,cfg3:27019 \
+#     MONGO_SHARD_HOSTS=shard1:27018,shard2:27018,shard3:27018 \
+#     MONGO_MONGOS=mongos:27017 \
+#     bash ../../../scripts/mongo/iniciar-cluster.sh
+#   docker compose --env-file ../../../.env down -v        # borrar todo
+#
+# Después, el generador y la API apuntan a 127.0.0.1:27017 (ver local.env).
+
+name: paqueteria-local-mongo
+
+x-mongo: &mongo
+  image: mongo:8.0
+  restart: unless-stopped
+  entrypoint: ["bash", "/config/entrypoint.sh"]
+  volumes:
+    - ../../../config/mongo:/config:ro
+
+services:
+  cfg1:
+    <<: *mongo
+    container_name: cfg1
+    command: [mongod, --configsvr, --replSet=cfg_paqueteria, --port=27019, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - ../../../bd/mongo:/bd:ro
+      - cfg1:/data/db
+  cfg2:
+    <<: *mongo
+    container_name: cfg2
+    command: [mongod, --configsvr, --replSet=cfg_paqueteria, --port=27019, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - cfg2:/data/db
+  cfg3:
+    <<: *mongo
+    container_name: cfg3
+    command: [mongod, --configsvr, --replSet=cfg_paqueteria, --port=27019, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - cfg3:/data/db
+
+  shard1:
+    <<: *mongo
+    container_name: shard1
+    command: [mongod, --shardsvr, --replSet=shard_paqueteria, --port=27018, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - shard1:/data/db
+  shard2:
+    <<: *mongo
+    container_name: shard2
+    command: [mongod, --shardsvr, --replSet=shard_paqueteria, --port=27018, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - shard2:/data/db
+  shard3:
+    <<: *mongo
+    container_name: shard3
+    command: [mongod, --shardsvr, --replSet=shard_paqueteria, --port=27018, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    volumes:
+      - ../../../config/mongo:/config:ro
+      - shard3:/data/db
+
+  mongos:
+    <<: *mongo
+    container_name: mongos
+    command: [mongos, --configdb=cfg_paqueteria/cfg1:27019,cfg2:27019,cfg3:27019, --port=27017, --bind_ip_all, --keyFile=/run/mongo/keyfile]
+    ports: ["27017:27017"]
+    depends_on: [cfg1, cfg2, cfg3]
+
+volumes:
+  cfg1:
+  cfg2:
+  cfg3:
+  shard1:
+  shard2:
+  shard3:

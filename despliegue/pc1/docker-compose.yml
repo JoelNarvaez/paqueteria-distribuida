@@ -1,5 +1,4 @@
 # PC1 — MySQL (primario inicial del cluster) + MySQL Router + API principal.
-# (MongoDB y exporters los agrega Mariel en este mismo archivo.)
 #
 # Todos los servicios usan network_mode: host -> escuchan directo en la IP de la VM.
 # Así cada nodo de Group Replication anuncia su IP real de la LAN y no una IP
@@ -51,5 +50,140 @@ services:
     env_file: ../../.env
     depends_on: [mysql-router]
 
+  # ---------------------------------------------------------------------------
+  # MongoDB (Mariel) — sharded cluster: config servers + shard + mongos
+  # ---------------------------------------------------------------------------
+  # Los tres procesos de Mongo usan network_mode: host por la misma razón que
+  # MySQL: cada miembro de un replica set anuncia a los demás la dirección con
+  # la que se registró, y tiene que ser la IP real de la VM.
+  # El keyfile da la autenticación interna entre miembros; el entrypoint lo copia
+  # con los permisos que mongod exige (ver config/mongo/entrypoint.sh).
+
+  # Replica set de CONFIGURACIÓN: guarda el catálogo del cluster (qué shard tiene
+  # cada chunk, usuarios, colecciones shardeadas). Los 3 nodos son miembros.
+  mongo-config:
+    image: mongo:8.0
+    container_name: mongo-config
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command:
+      - mongod
+      - --configsvr
+      - --replSet=cfg_paqueteria
+      - --port=27019
+      - --bind_ip_all
+      - --keyFile=/run/mongo/keyfile
+    volumes:
+      - mongo-config:/data/db
+      - ../../config/mongo:/config:ro
+      - ../../bd/mongo:/bd:ro          # script de colecciones, lo usa iniciar-cluster.sh
+
+  # Replica set del SHARD: aquí viven los datos (las 5 colecciones).
+  # 3 miembros = si cae uno, los otros dos tienen mayoría y eligen primario solos.
+  mongo-shard:
+    image: mongo:8.0
+    container_name: mongo-shard
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command:
+      - mongod
+      - --shardsvr
+      - --replSet=shard_paqueteria
+      - --port=27018
+      - --bind_ip_all
+      - --keyFile=/run/mongo/keyfile
+    volumes:
+      - mongo-shard:/data/db
+      - ../../config/mongo:/config:ro
+
+  # Router: es el único punto por el que entran la API y el generador.
+  # Mientras no exista el replica set de configuración, mongos no arranca y el
+  # contenedor se reinicia en bucle: es normal hasta correr iniciar-cluster.sh.
+  mongos:
+    image: mongo:8.0
+    container_name: mongos
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/config/entrypoint.sh"]
+    command:
+      - mongos
+      - --configdb=cfg_paqueteria/${PC1_IP}:27019,${PC2_IP}:27019,${PC3_IP}:27019
+      - --port=27017
+      - --bind_ip_all
+      - --keyFile=/run/mongo/keyfile
+    volumes:
+      - ../../config/mongo:/config:ro
+    depends_on: [mongo-config]
+
+  # ---------------------------------------------------------------------------
+  # Exporters de métricas (Mariel) — los lee el Prometheus de PC3
+  # ---------------------------------------------------------------------------
+  # CPU, RAM, disco y red de la VM.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.12.1
+    container_name: node-exporter
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    command: ["--path.rootfs=/host"]
+    volumes:
+      - /:/host:ro,rslave
+
+  # Métricas de MySQL, incluido el estado de Group Replication.
+  # Desde 0.15 el exporter ya no acepta DATA_SOURCE_NAME: usuario por bandera y
+  # contraseña en MYSQLD_EXPORTER_PASSWORD.
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.20.0
+    container_name: mysqld-exporter
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD}
+    command:
+      - --mysqld.address=127.0.0.1:3306
+      - --mysqld.username=${MYSQL_EXPORTER_USER}
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.info_schema.innodb_metrics
+      - --collect.perf_schema.replication_group_members
+      - --collect.perf_schema.replication_group_member_stats
+    depends_on: [mysql]
+
+  # Métricas de MongoDB. Un exporter por proceso, cada uno en su puerto:
+  # 9216 el nodo del shard, 9217 el config server, 9218 mongos.
+  mongodb-exporter-shard:
+    image: percona/mongodb_exporter:0.49
+    container_name: mongodb-exporter-shard
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://${MONGO_EXPORTER_USER}:${MONGO_EXPORTER_PASSWORD}@127.0.0.1:27018/?authSource=admin&directConnection=true
+    command: ["--collect-all", "--compatible-mode", "--web.listen-address=:9216"]
+    depends_on: [mongo-shard]
+
+  mongodb-exporter-config:
+    image: percona/mongodb_exporter:0.49
+    container_name: mongodb-exporter-config
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://${MONGO_EXPORTER_USER}:${MONGO_EXPORTER_PASSWORD}@127.0.0.1:27019/?authSource=admin&directConnection=true
+    command: ["--collect-all", "--compatible-mode", "--web.listen-address=:9217"]
+    depends_on: [mongo-config]
+
+  mongodb-exporter-mongos:
+    image: percona/mongodb_exporter:0.49
+    container_name: mongodb-exporter-mongos
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://${MONGO_EXPORTER_USER}:${MONGO_EXPORTER_PASSWORD}@127.0.0.1:27017/?authSource=admin
+    command: ["--collect-all", "--compatible-mode", "--web.listen-address=:9218"]
+    depends_on: [mongos]
+
 volumes:
   mysql:
+  mongo-config:
+  mongo-shard:
