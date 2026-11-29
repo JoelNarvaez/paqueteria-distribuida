@@ -34,8 +34,12 @@ export const config = {
   },
 
   // MongoDB: el driver recibe los dos mongos y cambia solo si uno cae.
+  // Usuario de la app (readWrite solo en la base de la paquetería), igual que en
+  // MySQL y PostgreSQL; lo crea scripts/mongo/iniciar-cluster.sh. Si no está
+  // definido, se usa el administrador (útil en el entorno local de un solo nodo).
   mongo: {
-    uri: `mongodb://${encodeURIComponent(requerida('MONGO_ROOT_USER'))}:${encodeURIComponent(requerida('MONGO_ROOT_PASSWORD'))}` +
+    uri: `mongodb://${encodeURIComponent(env.MONGO_APP_USER || requerida('MONGO_ROOT_USER'))}` +
+      `:${encodeURIComponent(env.MONGO_APP_PASSWORD || requerida('MONGO_ROOT_PASSWORD'))}` +
       `@${env.MONGO_HOSTS ?? `${requerida('PC1_IP')}:27017,${requerida('PC2_IP')}:27017`}/?authSource=admin`,
     database: requerida('MONGO_DATABASE'),
   },

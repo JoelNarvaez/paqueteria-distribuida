@@ -11,23 +11,31 @@ import { pagarEnvio } from './negocio/pagos.js';
 import { asignarRuta } from './negocio/rutas.js';
 import { registrarEvento } from './negocio/rastreo.js';
 import { entregarEnvio } from './negocio/entregas.js';
+import { observarPeticion, textoMetricas, tipoMetricas } from './metricas.js';
 
 const app = express();
 app.use(express.json());
 
-// --- Bitácora: cada petición queda en Mongo (bitacora_api) ------------------
-// Es la evidencia de las pruebas de fallas: qué falló, cuándo y cuándo se recuperó.
+// --- Bitácora y métricas: cada petición queda registrada --------------------
+// En Mongo (bitacora_api) es la evidencia de las pruebas de fallas: qué falló,
+// cuándo y cuándo se recuperó. En /metricas es lo que grafica Prometheus
+// (transacciones por segundo, latencia y errores).
 app.use((req, res, next) => {
   const inicio = process.hrtime.bigint();
   res.on('finish', () => {
-    if (req.path === '/salud') return;
+    if (req.path === '/salud' || req.path === '/metricas') return;
+    const servicio = `${req.method} ${req.route ? req.baseUrl + req.route.path : req.path}`;
+    const duracionMs = Number(process.hrtime.bigint() - inicio) / 1e6;
+
+    observarPeticion({ servicio, codigo: res.statusCode, duracionMs });
+
     coleccion('bitacora_api').insertOne({
       fecha: new Date(),
       instancia: config.instancia,
-      servicio: `${req.method} ${req.route ? req.baseUrl + req.route.path : req.path}`,
+      servicio,
       codigo: res.statusCode,
       resultado: res.statusCode < 400 ? 'ok' : 'error',
-      duracion_ms: Number(process.hrtime.bigint() - inicio) / 1e6,
+      duracion_ms: duracionMs,
       error: res.locals.error ?? null,
     }).catch(() => {}); // si Mongo está caído, la bitácora no debe tumbar la petición
   });
@@ -65,6 +73,13 @@ app.get('/salud', async (req, res) => {
   };
   const todoBien = cuerpo.mysql.ok && cuerpo.postgres.ok && cuerpo.mongo.ok;
   res.status(todoBien ? 200 : 503).json(cuerpo);
+});
+
+// --- Métricas para Prometheus ------------------------------------------------
+// Lo consulta el Prometheus de PC3 cada 15 s (job "api").
+app.get('/metricas', async (req, res) => {
+  res.set('Content-Type', tipoMetricas);
+  res.send(await textoMetricas());
 });
 
 // --- Errores -----------------------------------------------------------------
