@@ -1,0 +1,20 @@
+{
+  "name": "simulador-paqueteria",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Simulador de transacciones: genera operaciones del proceso de negocio contra la API",
+  "type": "module",
+  "main": "simulador.js",
+  "scripts": {
+    "simular": "node --env-file=../.env simulador.js",
+    "rampa": "node --env-file=../.env simulador.js --rampa",
+    "demo": "node --env-file=../.env simulador.js --duracion=600 --concurrencia=10",
+    "simular:local": "node --env-file=../.env --env-file=../despliegue/local/local.env simulador.js --api=http://127.0.0.1:8080"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.6"
+  }
+}
