@@ -1,0 +1,92 @@
+# Reglas de alerta de Prometheus.
+#
+# No hay Alertmanager (el proyecto no pide notificaciones por correo o chat):
+# las alertas se ven en Prometheus -> Alerts (http://PC3:9090/alerts) y en el
+# tablero de Grafana. En la demo sirven para mostrar en qué segundo exacto
+# Prometheus detectó la falla y en cuál la dio por recuperada.
+
+groups:
+  - name: disponibilidad
+    rules:
+      # Un exporter que no responde = el servicio o la PC están caídos.
+      - alert: ObjetivoCaido
+        expr: up == 0
+        for: 1m
+        labels: { severidad: critica }
+        annotations:
+          resumen: '{{ $labels.job }} en {{ $labels.equipo }} no responde'
+          detalle: 'Prometheus no pudo recolectar {{ $labels.instance }} durante 1 minuto.'
+
+      - alert: MySQLCaido
+        expr: mysql_up == 0
+        for: 1m
+        labels: { severidad: critica }
+        annotations:
+          resumen: 'MySQL de {{ $labels.equipo }} no responde'
+
+      - alert: PostgresCaido
+        expr: pg_up == 0
+        for: 1m
+        labels: { severidad: critica }
+        annotations:
+          resumen: 'PostgreSQL de {{ $labels.equipo }} no responde'
+
+      - alert: MongoCaido
+        expr: mongodb_up == 0
+        for: 1m
+        labels: { severidad: critica }
+        annotations:
+          resumen: 'MongoDB ({{ $labels.rol }}) de {{ $labels.equipo }} no responde'
+
+  - name: replicacion
+    rules:
+      # Ningún miembro del replica set se reporta como primario (estado 1):
+      # el shard de Mongo no acepta escrituras.
+      - alert: MongoSinPrimario
+        expr: absent(mongodb_mongod_replset_my_state == 1)
+        for: 1m
+        labels: { severidad: critica }
+        annotations:
+          resumen: 'El replica set de MongoDB no tiene primario'
+
+      # El standby de PostgreSQL se quedó atrás: si se promueve, se pierden datos.
+      - alert: PostgresReplicaAtrasada
+        expr: pg_replication_lag_seconds > 60
+        for: 2m
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: 'El standby de PostgreSQL tiene {{ $value }} s de retraso'
+
+  - name: aplicacion
+    rules:
+      # Errores sostenidos de la API: normalmente un gestor caído (503).
+      - alert: ApiConErrores
+        expr: sum(rate(api_peticiones_total{resultado="error"}[2m])) > 1
+        for: 2m
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: 'La API está respondiendo con errores ({{ $value }}/s)'
+
+      # Latencia alta: suele aparecer durante un failover, mientras la API reintenta.
+      - alert: ApiLenta
+        expr: histogram_quantile(0.95, sum by (le) (rate(api_peticiones_duracion_segundos_bucket[5m]))) > 1.5
+        for: 5m
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: 'El percentil 95 de la API pasa de 1.5 s'
+
+  - name: equipo
+    rules:
+      - alert: DiscoBajo
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|squashfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|squashfs|overlay"} < 0.15
+        for: 5m
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: 'Queda menos del 15 % de disco en {{ $labels.equipo }} ({{ $labels.mountpoint }})'
+
+      - alert: MemoriaBaja
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels: { severidad: advertencia }
+        annotations:
+          resumen: 'Queda menos del 10 % de RAM en {{ $labels.equipo }}'

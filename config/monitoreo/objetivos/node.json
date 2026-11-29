@@ -1,0 +1,5 @@
+[
+  { "targets": ["192.168.50.11:9100"], "labels": { "equipo": "pc1" } },
+  { "targets": ["192.168.50.12:9100"], "labels": { "equipo": "pc2" } },
+  { "targets": ["192.168.50.13:9100"], "labels": { "equipo": "pc3" } }
+]

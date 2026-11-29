@@ -1,0 +1,10 @@
+[
+  { "targets": ["192.168.50.11:9216"], "labels": { "equipo": "pc1", "rol": "shard" } },
+  { "targets": ["192.168.50.12:9216"], "labels": { "equipo": "pc2", "rol": "shard" } },
+  { "targets": ["192.168.50.13:9216"], "labels": { "equipo": "pc3", "rol": "shard" } },
+  { "targets": ["192.168.50.11:9217"], "labels": { "equipo": "pc1", "rol": "config" } },
+  { "targets": ["192.168.50.12:9217"], "labels": { "equipo": "pc2", "rol": "config" } },
+  { "targets": ["192.168.50.13:9217"], "labels": { "equipo": "pc3", "rol": "config" } },
+  { "targets": ["192.168.50.11:9218"], "labels": { "equipo": "pc1", "rol": "mongos" } },
+  { "targets": ["192.168.50.12:9218"], "labels": { "equipo": "pc2", "rol": "mongos" } }
+]

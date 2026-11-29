@@ -1,0 +1,50 @@
+# Prometheus: recolección central de métricas (corre en PC3).
+#
+# Las direcciones NO están escritas aquí: cada trabajo lee su lista de objetivos
+# de config/monitoreo/objetivos/*.json, que genera scripts/monitoreo/generar-objetivos.sh
+# a partir del .env. Así las IPs viven en un solo lugar y, si cambian, basta
+# regenerar los archivos: Prometheus los recarga solo (no hay que reiniciarlo).
+
+global:
+  scrape_interval: 15s          # cada cuánto se consulta a cada exporter
+  scrape_timeout: 10s
+  evaluation_interval: 15s      # cada cuánto se evalúan las reglas de alerta
+  external_labels:
+    proyecto: paqueteria
+
+rule_files:
+  - /etc/prometheus/reglas-alertas.yml
+
+scrape_configs:
+  # Prometheus se mide a sí mismo (sirve para saber si se quedó sin recolectar).
+  - job_name: prometheus
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+        labels: { equipo: pc3 }
+
+  # Equipo: CPU, RAM, disco, red (node_exporter, puerto 9100).
+  - job_name: node
+    file_sd_configs:
+      - files: ['/etc/prometheus/objetivos/node.json']
+
+  # MySQL en las 3 PCs (mysqld_exporter, puerto 9104).
+  - job_name: mysql
+    file_sd_configs:
+      - files: ['/etc/prometheus/objetivos/mysql.json']
+
+  # PostgreSQL primario y standby (postgres_exporter, puerto 9187).
+  - job_name: postgres
+    file_sd_configs:
+      - files: ['/etc/prometheus/objetivos/postgres.json']
+
+  # MongoDB: nodo del shard (9216), config server (9217) y mongos (9218).
+  # La etiqueta "rol" distingue cuál es cuál en los tableros.
+  - job_name: mongodb
+    file_sd_configs:
+      - files: ['/etc/prometheus/objetivos/mongodb.json']
+
+  # API: métricas del proceso de negocio (transacciones por segundo, latencia, errores).
+  - job_name: api
+    metrics_path: /metricas
+    file_sd_configs:
+      - files: ['/etc/prometheus/objetivos/api.json']

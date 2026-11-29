@@ -1,0 +1,4 @@
+[
+  { "targets": ["192.168.50.11:8080"], "labels": { "equipo": "pc1", "rol": "principal" } },
+  { "targets": ["192.168.50.12:8080"], "labels": { "equipo": "pc2", "rol": "respaldo" } }
+]

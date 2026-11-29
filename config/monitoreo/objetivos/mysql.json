@@ -1,0 +1,5 @@
+[
+  { "targets": ["192.168.50.11:9104"], "labels": { "equipo": "pc1", "rol": "miembro" } },
+  { "targets": ["192.168.50.12:9104"], "labels": { "equipo": "pc2", "rol": "miembro" } },
+  { "targets": ["192.168.50.13:9104"], "labels": { "equipo": "pc3", "rol": "miembro" } }
+]

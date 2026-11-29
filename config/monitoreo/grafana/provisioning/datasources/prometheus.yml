@@ -1,0 +1,14 @@
+# Fuente de datos de Grafana. Se carga sola al arrancar (provisioning), así no
+# hay que configurarla a mano ni volver a hacerlo si se borra el volumen.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus          # los tableros se refieren a este uid
+    type: prometheus
+    access: proxy
+    # Grafana y Prometheus corren en la misma PC3 con network_mode: host.
+    url: http://127.0.0.1:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s      # igual al scrape_interval

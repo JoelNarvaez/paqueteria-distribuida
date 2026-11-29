@@ -1,0 +1,17 @@
+# Carga los tableros de config/monitoreo/grafana/dashboards/*.json.
+# Están versionados en el repo: si se editan en la interfaz de Grafana, hay que
+# exportarlos (Dashboard -> Export -> Save to file) y reemplazar el archivo,
+# porque el provisioning los vuelve a cargar al reiniciar.
+apiVersion: 1
+
+providers:
+  - name: paqueteria
+    orgId: 1
+    folder: Paquetería
+    type: file
+    disableDeletion: false
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
