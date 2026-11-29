@@ -16,6 +16,9 @@ data/
 # Datos generados para la carga inicial
 bd/generador/salida/
 
+# Reportes de las corridas del simulador (se guardan los que se usen en el entregable)
+simulador/salida/
+
 # Node.js
 node_modules/
 npm-debug.log*

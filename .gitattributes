@@ -7,3 +7,7 @@
 *.conf text eol=lf
 *.yml  text eol=lf
 *.env  text eol=lf
+# .env.example NO cuadra con el patrón *.env, y el .env que se copia de él
+# llegaba con CRLF: source lo leía con \r pegado a cada IP.
+.env.example text eol=lf
+*.json text eol=lf
