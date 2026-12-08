@@ -65,6 +65,7 @@ services:
       - mongod
       - --configsvr
       - --replSet=cfg_paqueteria
+      - --wiredTigerCacheSizeGB=0.25   # el catálogo es chico; sin límite cada mongod toma ~50 % de la RAM
       - --port=27019
       - --bind_ip_all
       - --keyFile=/run/mongo/keyfile
@@ -85,6 +86,7 @@ services:
       - mongod
       - --shardsvr
       - --replSet=shard_paqueteria
+      - --wiredTigerCacheSizeGB=0.5    # sin límite cada mongod toma ~50 % de la RAM y la VM comparte con MySQL y Postgres
       - --port=27018
       - --bind_ip_all
       - --keyFile=/run/mongo/keyfile

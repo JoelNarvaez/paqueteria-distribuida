@@ -28,6 +28,7 @@ Detalles de comportamiento que importan para que los números signifiquen algo:
 - El 10 % de las entregas se registra como **fallida**, con su motivo, para que se generen incidencias.
 - Un 409 esperado (una sucursal sin envíos por repartir, o un envío que otro trabajador ya entregó) **no se cuenta como falla**; sí se cuenta en el conteo por código HTTP.
 - Si la API responde 503 porque un gestor se cayó, el simulador lo cuenta y **sigue corriendo**: ese es justo el momento interesante de las pruebas de fallas.
+- Si la API de PC1 deja de responder (se tumbó la PC), el simulador **cambia solo a la de PC2** y lo avisa en pantalla (`⚠ ... no responde, se cambia a ...`). Si la conexión fue rechazada, repite la petición en PC2. Si se agotó el tiempo, no la repite (un pago o un envío pudo haberse guardado y se duplicaría); solo las siguientes van a PC2.
 
 ## Uso
 
@@ -54,7 +55,7 @@ La rampa corre tres etapas, una tras otra, y compara los resultados:
 
 | Opción | Para qué |
 |---|---|
-| `--api=http://IP:8080` | a qué API pegarle (por omisión, la de PC1 según el `.env`) |
+| `--api=URL[,URL]` | a qué API(s) pegarle, separadas por coma (por omisión, PC1 y luego PC2 según el `.env`) |
 | `--operaciones=N` | cuántas operaciones correr |
 | `--concurrencia=N` | cuántos clientes simultáneos |
 | `--duracion=S` | correr S segundos en vez de un número fijo de operaciones |
