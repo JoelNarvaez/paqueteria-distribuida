@@ -45,7 +45,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(up)",
+          "expr": "count((max by (job, equipo, rol, instance) (mysql_up) or max by (job, equipo, rol, instance) (pg_up) or max by (job, equipo, rol, instance) (mongodb_up) or max by (job, equipo, rol, instance) (up)) == 1)",
           "legendFormat": "arriba",
           "refId": "A",
           "editorMode": "code",
@@ -72,7 +72,7 @@
           "values": false
         }
       },
-      "description": "Exporters que respondieron en la última recolección."
+      "description": "Objetivos cuyo servicio responde (19 con todo arriba). Cuenta el servicio real (mysql_up, pg_up, mongodb_up), no solo el exporter: si se detiene mysql o mongos, aquí se ve aunque su exporter siga vivo."
     },
     {
       "id": 2,
@@ -94,7 +94,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(up == 0) or vector(0)",
+          "expr": "count((max by (job, equipo, rol, instance) (mysql_up) or max by (job, equipo, rol, instance) (pg_up) or max by (job, equipo, rol, instance) (mongodb_up) or max by (job, equipo, rol, instance) (up)) == 0) or vector(0)",
           "legendFormat": "caídos",
           "refId": "A",
           "editorMode": "code",
@@ -134,7 +134,7 @@
           "values": false
         }
       },
-      "description": "Cualquier valor mayor que 0 significa que un servicio o una PC no responde."
+      "description": "Objetivos cuyo servicio no responde. Cuenta el servicio real (mysql_up, pg_up, mongodb_up), no solo el exporter: si se detiene mysql o mongos, aquí se ve aunque su exporter siga vivo."
     },
     {
       "id": 3,
@@ -156,7 +156,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "up",
+          "expr": "max by (job, equipo, rol, instance) (mysql_up) or max by (job, equipo, rol, instance) (pg_up) or max by (job, equipo, rol, instance) (mongodb_up) or max by (job, equipo, rol, instance) (up)",
           "legendFormat": "{{job}} · {{equipo}} {{rol}}",
           "refId": "A",
           "editorMode": "code",
@@ -208,7 +208,7 @@
         "showValue": "never",
         "mergeValues": true
       },
-      "description": "Línea de tiempo de disponibilidad: aquí se ve el momento exacto de la caída y de la recuperación."
+      "description": "Línea de tiempo de disponibilidad: aquí se ve el momento exacto de la caída y de la recuperación. Cuenta el servicio real (mysql_up, pg_up, mongodb_up), no solo el exporter: si se detiene mysql o mongos, aquí se ve aunque su exporter siga vivo."
     },
     {
       "id": 4,

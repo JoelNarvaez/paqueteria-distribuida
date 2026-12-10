@@ -33,10 +33,12 @@ cat > "$DESTINO/mysql.json" <<JSON
 ]
 JSON
 
+# Sin etiqueta "rol": primario y standby se intercambian en el failover. El papel
+# real lo da pg_replication_is_replica y así lo muestra el tablero 02.
 cat > "$DESTINO/postgres.json" <<JSON
 [
-  { "targets": ["$PC2_IP:9187"], "labels": { "equipo": "pc2", "rol": "primario" } },
-  { "targets": ["$PC3_IP:9187"], "labels": { "equipo": "pc3", "rol": "standby" } }
+  { "targets": ["$PC2_IP:9187"], "labels": { "equipo": "pc2" } },
+  { "targets": ["$PC3_IP:9187"], "labels": { "equipo": "pc3" } }
 ]
 JSON
 

@@ -38,7 +38,7 @@ npm install
 
 npm run rampa                                    # decenas -> cientos -> miles
 npm run simular -- --operaciones=500 --concurrencia=10
-npm run demo                                     # 10 min de carga constante (pruebas de fallas)
+npm run demo                                     # 30 min de carga constante (pruebas de fallas)
 npm run simular -- --escenario=nuevoEnvio --operaciones=100
 npm run simular:local                            # contra la API de despliegue/local
 ```

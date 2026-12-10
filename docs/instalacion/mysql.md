@@ -61,7 +61,7 @@ El Router hace *bootstrap* contra el MySQL de su misma PC: lee los metadatos, cr
 
 ```bash
 # Estado del cluster (desde cualquier PC)
-docker exec -it mysql mysqlsh --js -u root -h 127.0.0.1 -e "dba.getCluster().status()"
+docker exec -it mysql mysqlsh --js -u root -h 127.0.0.1 -e "print(dba.getCluster().status())"
 
 # ¿A qué nodo manda el Router las escrituras?
 docker exec -it mysql mysql -uroot -p -h 127.0.0.1 -P 6446 -e "SELECT @@report_host"
