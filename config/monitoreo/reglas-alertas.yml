@@ -41,9 +41,10 @@ groups:
   - name: replicacion
     rules:
       # Ningún miembro del replica set se reporta como primario (estado 1):
-      # el shard de Mongo no acepta escrituras.
+      # el shard de Mongo no acepta escrituras. Se filtra por rol="shard": sin el
+      # filtro, el primario del replica set de configuración ocultaría la falla.
       - alert: MongoSinPrimario
-        expr: absent(mongodb_mongod_replset_my_state == 1)
+        expr: absent(mongodb_mongod_replset_my_state{rol="shard"} == 1)
         for: 1m
         labels: { severidad: critica }
         annotations:

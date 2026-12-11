@@ -18,6 +18,8 @@ Son **tres piezas distintas** y conviene no confundirlas en la defensa:
 
 Con un solo shard, el sharding no reparte los datos entre máquinas (eso lo hace la replicación), pero sí queda **toda la arquitectura instalada y funcionando**, que es lo que pide el proyecto; agregar un segundo shard después es solo repetir el replica set y un `sh.addShard`.
 
+**Memoria:** cada `mongod` lleva `--wiredTigerCacheSizeGB` (0.5 el shard, 0.25 el de configuración). Sin ese límite, cada uno intenta quedarse con ~50 % de la RAM, y en cada VM hay dos `mongod` más MySQL, PostgreSQL y los exporters.
+
 ### Por qué `network_mode: host`
 
 Cada miembro de un replica set se registra con una dirección y esa dirección es la que los demás usan para conectarse. Con la red normal de Docker se registraría una IP interna del contenedor, que las otras PCs no alcanzan. Es el mismo motivo por el que MySQL usa `host` (ver [mysql.md](mysql.md)).

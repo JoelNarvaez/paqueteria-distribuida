@@ -14,7 +14,9 @@
 //   npm run simular:local          # contra la API de despliegue/local
 //
 // Opciones:
-//   --api=http://IP:8080   API a la que se le pega (por omisión, la de PC1 del .env)
+//   --api=URL[,URL]        API(s) a las que se le pega, separadas por coma. Usa la
+//                          primera y cambia a la siguiente si deja de responder
+//                          (por omisión, la de PC1 y la de respaldo de PC2 del .env)
 //   --operaciones=N        cuántas operaciones correr
 //   --concurrencia=N       cuántas en paralelo (clientes simultáneos)
 //   --duracion=S           correr S segundos en vez de un número fijo de operaciones
@@ -38,8 +40,11 @@ const args = new Map(process.argv.slice(2)
   }));
 
 const env = process.env;
+const puertoApi = env.API_PUERTO ?? 8080;
+const apisPorOmision = [env.PC1_IP ?? '127.0.0.1', env.PC2_IP]
+  .filter(Boolean).map(ip => `http://${ip}:${puertoApi}`).join(',');
 const opciones = {
-  api: args.get('api') ?? `http://${env.PC1_IP ?? '127.0.0.1'}:${env.API_PUERTO ?? 8080}`,
+  api: args.get('api') ?? apisPorOmision,
   operaciones: Number(args.get('operaciones') ?? 200),
   concurrencia: Number(args.get('concurrencia') ?? 8),
   duracion: args.has('duracion') ? Number(args.get('duracion')) : null,
@@ -48,6 +53,11 @@ const opciones = {
   sinBd: args.has('sin-bd'),
   timeoutMs: Number(args.get('timeout') ?? 15000),
 };
+const apis = opciones.api.split(',').map(u => u.trim()).filter(Boolean);
+
+// Aviso en pantalla cuando el simulador pasa a la API de respaldo: en la demo
+// marca el momento en que se tumbó la PC de la API.
+const avisarCambioApi = (de, a) => console.log(`\n  ⚠ ${de} no responde, se cambia a ${a}`);
 
 // Etapas de la rampa: decenas, cientos y miles de operaciones.
 const RAMPA = [
@@ -220,8 +230,9 @@ function catalogoPorOmision() {
 async function correrEtapa({ nombre, operaciones, concurrencia, duracion }, catalogo, estado) {
   const metricas = new Metricas();
   const api = new ClienteApi({
-    url: opciones.api,
+    urls: apis,
     timeoutMs: opciones.timeoutMs,
+    alCambiarApi: avisarCambioApi,
     alRegistrar: r => metricas.registrarLlamada(r),
   });
   const nombres = opciones.escenario ? [opciones.escenario] : Object.keys(ESCENARIOS);
@@ -282,7 +293,7 @@ async function main() {
   console.log(`Simulador de paquetería → ${opciones.api}`);
 
   // Antes de empezar: ¿la API ve a los tres gestores?
-  const api = new ClienteApi({ url: opciones.api, timeoutMs: 5000 });
+  const api = new ClienteApi({ urls: apis, timeoutMs: 5000, alCambiarApi: avisarCambioApi });
   const salud = await api.salud();
   if (salud.codigo === 0) {
     console.error(`La API no responde (${salud.error}). Revisa que esté levantada en ${opciones.api}.`);

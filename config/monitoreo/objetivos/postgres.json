@@ -1,4 +1,4 @@
 [
-  { "targets": ["192.168.50.12:9187"], "labels": { "equipo": "pc2", "rol": "primario" } },
-  { "targets": ["192.168.50.13:9187"], "labels": { "equipo": "pc3", "rol": "standby" } }
+  { "targets": ["192.168.50.12:9187"], "labels": { "equipo": "pc2" } },
+  { "targets": ["192.168.50.13:9187"], "labels": { "equipo": "pc3" } }
 ]

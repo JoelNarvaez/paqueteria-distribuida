@@ -19,6 +19,12 @@ import pg from 'pg';
 import { MongoClient } from 'mongodb';
 import { fakerES_MX as faker } from '@faker-js/faker';
 
+// Igual que la API (api/src/bd/postgres.js): BIGINT y NUMERIC como número.
+// Sin esto pg los entrega como texto y envio_id quedaría '7412' en Mongo,
+// mientras la API lo guarda y lo busca como 7412: no se encontrarían.
+pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number);
+pg.types.setTypeParser(pg.types.builtins.INT8, Number);
+
 const COLECCIONES = ['eventos_rastreo', 'entregas', 'incidencias', 'notificaciones', 'bitacora_api'];
 
 const CANTIDAD = {

@@ -28,7 +28,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "MySQL",
+      "title": "MySQL · papel de cada nodo",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -46,11 +46,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "mysql_up",
+          "expr": "max by (equipo) ((label_replace(max by (member_host) (mysql_perf_schema_replication_group_member_info{member_state=\"ONLINE\",member_role=\"PRIMARY\"}), \"ip\", \"$1\", \"member_host\", \"(.*)\") or label_replace(2 * max by (member_host) (mysql_perf_schema_replication_group_member_info{member_state=\"ONLINE\",member_role=\"SECONDARY\"}), \"ip\", \"$1\", \"member_host\", \"(.*)\") or label_replace(3 * max by (member_host) (mysql_perf_schema_replication_group_member_info{member_state=\"RECOVERING\"}), \"ip\", \"$1\", \"member_host\", \"(.*)\")) * on(ip) group_left(equipo) label_replace(up{job=\"mysql\"}, \"ip\", \"$1\", \"instance\", \"([^:]+):.*\") or on(ip) label_replace(0 * up{job=\"mysql\"}, \"ip\", \"$1\", \"instance\", \"([^:]+):.*\"))",
           "legendFormat": "{{equipo}}",
           "refId": "A",
           "editorMode": "code",
-          "range": true
+          "range": false,
+          "instant": true
         }
       ],
       "fieldConfig": {
@@ -61,12 +62,24 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "caído",
-                  "color": "red"
+                  "text": "CAÍDO",
+                  "color": "red",
+                  "index": 0
                 },
                 "1": {
-                  "text": "arriba",
-                  "color": "green"
+                  "text": "PRIMARIO",
+                  "color": "green",
+                  "index": 1
+                },
+                "2": {
+                  "text": "SECUNDARIO",
+                  "color": "blue",
+                  "index": 2
+                },
+                "3": {
+                  "text": "RECUPERANDO",
+                  "color": "orange",
+                  "index": 3
                 }
               }
             }
@@ -77,10 +90,6 @@
               {
                 "color": "red",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
               }
             ]
           }
@@ -90,7 +99,7 @@
       "options": {
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "reduceOptions": {
           "calcs": [
@@ -99,11 +108,12 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "description": "Papel actual en Group Replication, leído en vivo. Cambia solo cuando hay failover."
     },
     {
       "id": 2,
-      "title": "PostgreSQL",
+      "title": "PostgreSQL · papel de cada nodo",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -121,11 +131,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "pg_up",
-          "legendFormat": "{{equipo}} {{rol}}",
+          "expr": "max by (equipo) ((pg_replication_is_replica + 1) or on(instance) (0 * up{job=\"postgres\"}))",
+          "legendFormat": "{{equipo}}",
           "refId": "A",
           "editorMode": "code",
-          "range": true
+          "range": false,
+          "instant": true
         }
       ],
       "fieldConfig": {
@@ -136,12 +147,19 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "caído",
-                  "color": "red"
+                  "text": "CAÍDO",
+                  "color": "red",
+                  "index": 0
                 },
                 "1": {
-                  "text": "arriba",
-                  "color": "green"
+                  "text": "PRIMARIO",
+                  "color": "green",
+                  "index": 1
+                },
+                "2": {
+                  "text": "STANDBY",
+                  "color": "blue",
+                  "index": 2
                 }
               }
             }
@@ -152,10 +170,6 @@
               {
                 "color": "red",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
               }
             ]
           }
@@ -165,7 +179,7 @@
       "options": {
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "reduceOptions": {
           "calcs": [
@@ -174,11 +188,12 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "description": "Papel actual según pg_is_in_recovery(), leído en vivo. Cambia al promover el standby."
     },
     {
       "id": 3,
-      "title": "MongoDB",
+      "title": "MongoDB · papel de cada nodo",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -196,11 +211,12 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "mongodb_up",
+          "expr": "max by (equipo, rol) (mongodb_mongod_replset_my_state) or max by (equipo, rol) (0 * up{job=\"mongodb\",rol=~\"shard|config\"})",
           "legendFormat": "{{equipo}} {{rol}}",
           "refId": "A",
           "editorMode": "code",
-          "range": true
+          "range": false,
+          "instant": true
         }
       ],
       "fieldConfig": {
@@ -211,12 +227,34 @@
               "type": "value",
               "options": {
                 "0": {
-                  "text": "caído",
-                  "color": "red"
+                  "text": "CAÍDO",
+                  "color": "red",
+                  "index": 0
                 },
                 "1": {
-                  "text": "arriba",
-                  "color": "green"
+                  "text": "PRIMARIO",
+                  "color": "green",
+                  "index": 1
+                },
+                "2": {
+                  "text": "SECUNDARIO",
+                  "color": "blue",
+                  "index": 2
+                },
+                "3": {
+                  "text": "RECUPERANDO",
+                  "color": "orange",
+                  "index": 3
+                },
+                "5": {
+                  "text": "SINCRONIZANDO",
+                  "color": "orange",
+                  "index": 4
+                },
+                "9": {
+                  "text": "ROLLBACK",
+                  "color": "orange",
+                  "index": 5
                 }
               }
             }
@@ -227,10 +265,6 @@
               {
                 "color": "red",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
               }
             ]
           }
@@ -240,7 +274,7 @@
       "options": {
         "colorMode": "background",
         "graphMode": "none",
-        "textMode": "auto",
+        "textMode": "value_and_name",
         "justifyMode": "auto",
         "reduceOptions": {
           "calcs": [
@@ -249,7 +283,8 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "description": "Shard (datos) y config servers, cada uno con su primario. Detalle en el tablero 03 · MongoDB."
     },
     {
       "id": 4,
@@ -496,7 +531,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(mysql_perf_schema_replication_group_member_info{member_state=\"ONLINE\"}) or vector(0)",
+          "expr": "max(count by (equipo) (mysql_perf_schema_replication_group_member_info{member_state=\"ONLINE\"})) or vector(0)",
           "legendFormat": "miembros ONLINE",
           "refId": "A",
           "editorMode": "code",
