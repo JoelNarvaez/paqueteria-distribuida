@@ -49,3 +49,17 @@ Entregable: cada problema encontrado durante la instalación, configuración o p
 - Causa: `mongos` no puede arrancar si el replica set de los config servers todavía no existe (`rs.initiate()` se corre después).
 - Solución: no es un error. Con `restart: unless-stopped` el contenedor se levanta solo en cuanto `scripts/mongo/iniciar-cluster.sh` inicia el replica set de configuración. Queda documentado en [instalacion/mongodb.md](instalacion/mongodb.md) para no perder tiempo buscándole.
 - Quién lo resolvió: Mariel
+
+## 2026-12-09 — MongoDB no arranca en PC2: la máquina virtual no ve AVX
+- Servicio / equipo: MongoDB (`mongo-config` y `mongo-shard`) en PC2
+- Síntoma: los dos contenedores en bucle de reinicio. En el log, la advertencia de la propia imagen: `MongoDB 5.0+ requires a CPU with AVX support, and your current system does not appear to have that`. MySQL y PostgreSQL en la misma VM funcionaban bien, y `grep -c avx /proc/cpuinfo` devolvía `0`.
+- Causa: MongoDB 5.0+ exige la instrucción AVX. El procesador (Intel Core i5-12450H) sí la tiene, pero Windows 11 mantenía activa la seguridad basada en virtualización (VBS); con el hipervisor encendido, VirtualBox queda en un modo que no expone AVX al invitado.
+- Solución: en el host Windows, desactivar **Plataforma de máquina virtual** y **Plataforma del hipervisor** (`dism /online /disable-feature`), la **Integridad de memoria**, y las claves de registro de DeviceGuard. La pieza que faltaba fue `bcdedit /set '{current}' hypervisorlaunchtype off` — hasta entonces la opción no quedaba escrita en la entrada de arranque (en PowerShell las llaves van entre comillas simples). Tras reiniciar, `/proc/cpuinfo` ya muestra `avx avx2` y los dos contenedores quedan estables.
+- Quién lo resolvió: Mariel
+
+## 2026-12-10 — MySQL Router en bucle tras encender las máquinas
+- Servicio / equipo: MySQL Router en PC1 y PC2
+- Síntoma: el contenedor se reinicia sin parar y el log repite `Error: The provided server is currently not an ONLINE member of a InnoDB cluster`.
+- Causa: no era el Router. Al apagar las tres máquinas, Group Replication no pudo rearmarse al encender —ningún nodo tenía mayoría en ese momento— y los tres quedaron fuera del grupo, así que el Router no tenía de dónde leer los metadatos del cluster. El Router es el síntoma, no la causa.
+- Solución: rearmar el cluster **antes** de tocar el Router, con `dba.rebootClusterFromCompleteOutage('paqueteria')` desde MySQL Shell en PC1, y esperar a que los tres nodos vuelvan a `ONLINE`. El Router se autoconfigura solo en cuanto el cluster responde; si no, `docker restart mysql-router`.
+- Quién lo resolvió: Mariel y Joel
